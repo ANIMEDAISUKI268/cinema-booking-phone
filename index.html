@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Bintang Cinemas · Mobile 3D Seat Booking</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: #eee; }
+  body { display: grid; place-items: center;
+    background: radial-gradient(ellipse at 50% 30%, #3a1d10 0%, #160c08 45%, #070507 100%); }
+
+  /* ---------- page caption beside the phone ---------- */
+  .caption { position: fixed; left: 48px; top: 50%; transform: translateY(-50%); max-width: 300px; }
+  .caption h1 { font-size: 30px; line-height: 1.15; letter-spacing: .01em; }
+  .caption h1 span { color: #ff8c1a; }
+  .caption p { margin-top: 12px; font-size: 14px; opacity: .65; line-height: 1.55; }
+  @media (max-width: 1000px) { .caption { display: none; } }
+
+  /* ---------- phone frame ---------- */
+  .phone { position: relative; width: 414px; height: 868px; padding: 12px; border-radius: 62px; transform-origin: center;
+    background: linear-gradient(145deg, #3b3b40, #151518 40%, #2a2a2e); box-shadow: 0 0 0 2px #000, 0 40px 120px #000c, inset 0 0 3px #fff3; }
+  .phone::before, .phone::after { content: ""; position: absolute; width: 4px; border-radius: 2px; background: #2a2a2e; }
+  .phone::before { left: -4px; top: 170px; height: 90px; box-shadow: 0 110px 0 #2a2a2e; }   /* volume buttons */
+  .phone::after { right: -4px; top: 220px; height: 110px; }                                 /* power button */
+  .screen { position: relative; width: 390px; height: 844px; border-radius: 50px; overflow: hidden; background: #09090b; isolation: isolate; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 122px; height: 35px; border-radius: 20px; background: #000; z-index: 50; }
+  .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 54px; padding: 18px 34px 0; display: flex; justify-content: space-between;
+    font-size: 15px; font-weight: 600; z-index: 40; pointer-events: none; }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+  .homebar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: #fffd; z-index: 50; pointer-events: none; }
+
+  /* ---------- app inside the phone ---------- */
+  #app { position: absolute; inset: 0; }
+  #app canvas { display: block; touch-action: none; }
+  .appbar { position: absolute; top: 54px; left: 0; right: 0; padding: 6px 18px 26px; z-index: 30; pointer-events: none;
+    background: linear-gradient(#09090bee 60%, #09090b00); }
+  .appbar .row1 { display: flex; align-items: center; gap: 10px; }
+  .appbar .back { font-size: 26px; line-height: 1; opacity: .8; }
+  .appbar h1 { font-size: 18px; letter-spacing: .02em; }
+  .badge { background: #f5c518; color: #000; font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 3px; }
+  .appbar .sub { margin: 4px 0 0 30px; font-size: 11.5px; opacity: .6; }
+  .legend { display: flex; gap: 12px; margin: 10px 0 0 30px; font-size: 10.5px; opacity: .85; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  .hint { position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; padding: 8px 14px;
+    border-radius: 20px; background: #0009; border: 1px solid #ffffff1a; transition: opacity .4s; pointer-events: none; z-index: 20; }
+  .tooltip { position: absolute; pointer-events: none; background: #111e; border: 1px solid #ffffff22; padding: 6px 9px; border-radius: 8px;
+    font-size: 11px; opacity: 0; transition: opacity .15s; white-space: nowrap; z-index: 25; }
+  .qbadge { position: absolute; right: 22px; bottom: 18px; font-size: 8px; opacity: .3; letter-spacing: .08em; z-index: 20; }
+
+  /* bottom sheet */
+  .panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 18px 30px; border-radius: 22px 22px 0 0; z-index: 35;
+    background: #141416f2; border-top: 1px solid #ffffff1a; backdrop-filter: blur(12px);
+    transform: translateY(110%); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .panel.open { transform: translateY(0); }
+  .panel .grip { width: 38px; height: 4px; border-radius: 2px; background: #fff3; margin: 0 auto 12px; }
+  .panel .info b { display: block; font-size: 17px; }
+  .panel .info small { display: block; margin-top: 3px; opacity: .6; font-size: 12px; }
+  .panel .btns { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; margin-top: 14px; }
+  button { font: inherit; font-size: 13px; cursor: pointer; border: 1px solid #ffffff2a; background: #ffffff10; color: #eee;
+    padding: 12px 14px; border-radius: 12px; }
+  button:active { transform: scale(.97); }
+  button.primary { background: #ff8c1a; border-color: #ff8c1a; color: #1a0e00; font-weight: 700; }
+
+  /* ticket */
+  .modal { position: absolute; inset: 0; display: grid; place-items: center; background: #000b; opacity: 0; pointer-events: none;
+    transition: opacity .4s; z-index: 45; padding: 24px; }
+  .modal.open { opacity: 1; pointer-events: auto; }
+  .ticket { width: 300px; background: #f4efe8; color: #1b1b1b; border-radius: 18px; overflow: hidden; transform: translateY(30px); transition: transform .45s; }
+  .modal.open .ticket { transform: none; }
+  .ticket .main { padding: 22px 22px 18px; }
+  .ticket .main h2 { font-size: 22px; letter-spacing: .05em; margin: 4px 0 12px; }
+  .ticket .label { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .55; }
+  .ticket .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ticket .grid b { font-size: 15px; }
+  .ticket .stub { border-top: 2px dashed #0003; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .ticket .stub small { font-size: 10px; letter-spacing: .1em; opacity: .6; }
+  .modal .actions { margin-top: 16px; }
+  .modal .actions button { width: 100%; }
+
+  /* 2D fallback seat map */
+  .map2d { position: absolute; inset: 150px 0 0 0; overflow: auto; padding: 16px 8px 120px; display: none; z-index: 10; }
+  .map2d .scr { margin: 0 auto 22px; width: 80%; height: 6px; border-radius: 50%; background: #ddd; box-shadow: 0 6px 20px #fff5; }
+  .map2d .row { display: flex; justify-content: center; align-items: center; gap: 3px; margin: 4px 0; }
+  .map2d .row b { width: 14px; font-size: 9px; opacity: .6; text-align: center; }
+  .map2d .gap { width: 8px; }
+  .map2d button.s { width: 18px; height: 18px; padding: 0; border-radius: 5px 5px 3px 3px; font-size: 7px; background: #8a1b28; border: 0; color: #fff9; }
+  .map2d button.s.taken { background: #3a3a40; cursor: not-allowed; }
+  .map2d button.s.sel { background: #ff8c1a; color: #000; }
+</style>
+</head>
+<body>
+
+<div class="caption">
+  <h1>Pilih kerusi<br>dalam <span>3D</span>.</h1>
+  <p>Mobile seat selection prototype — tap a seat to see the exact view of the screen from where you'll sit, then book in one tap.</p>
+</div>
+
+<div class="phone" id="phone">
+  <div class="screen" id="screen">
+    <div class="island"></div>
+    <div class="statusbar"><span id="clock">9:41</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="#fff"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 4.5a9.5 9.5 0 0 1 13 0M4 7.3a6 6 0 0 1 8 0"/><circle cx="8" cy="10" r="1.2" fill="#fff" stroke="none"/></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="#fff8"/><rect x="2" y="2" width="16" height="8" rx="1.8" fill="#fff"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill="#fff8"/></svg>
+      </span>
+    </div>
+
+    <div id="app"></div>
+    <div class="map2d" id="map2d"></div>
+
+    <div class="appbar">
+      <div class="row1"><span class="back">‹</span><h1>Hikayat Senja</h1><span class="badge">P13</span></div>
+      <div class="sub">Bintang Cinemas Mid Valley · Hall 3 · Sab 19 Dis · 9:30 PM</div>
+      <div class="legend">
+        <span><i style="background:#8a1b28"></i>Kosong</span>
+        <span><i style="background:#4a4a52"></i>Dijual</span>
+        <span><i style="background:#ff8c1a"></i>Pilihan anda</span>
+      </div>
+    </div>
+
+    <div class="hint" id="hint">Seret untuk pusing · Cubit untuk zum · Ketik kerusi</div>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="qbadge" id="qbadge"></div>
+
+    <div class="panel" id="panel">
+      <div class="grip"></div>
+      <div class="info"><b id="seatName">Row F · Seat 7</b><small id="seatPrice"></small></div>
+      <div class="btns">
+        <button id="btnBack">‹ Kembali</button>
+        <button id="btnPlay">❚❚</button>
+        <button class="primary" id="btnBook">Tempah · Book</button>
+      </div>
+    </div>
+
+    <div class="modal" id="modal">
+      <div>
+        <div class="ticket">
+          <div class="main">
+            <div class="label">Bintang Cinemas · Mid Valley · E-Tiket</div>
+            <h2>HIKAYAT SENJA</h2>
+            <div class="label" style="margin:-6px 0 14px">P13 · Bahasa Melayu · Sari kata EN / 中文</div>
+            <div class="grid">
+              <div><div class="label">Hall</div><b>3</b></div>
+              <div><div class="label">Row</div><b id="tRow">F</b></div>
+              <div><div class="label">Seat</div><b id="tSeat">7</b></div>
+              <div><div class="label">Date</div><b>19 Dis</b></div>
+              <div><div class="label">Time</div><b>9:30 PM</b></div>
+              <div><div class="label">Jumlah</div><b id="tPrice">RM 20</b></div>
+            </div>
+          </div>
+          <div class="stub">
+            <canvas id="qr" width="120" height="120"></canvas>
+            <small id="tId">#BC-000000</small>
+          </div>
+        </div>
+        <div class="actions"><button class="primary" id="btnDone">Selesai · Done</button></div>
+      </div>
+    </div>
+
+    <div class="homebar"></div>
+  </div>
+</div>
+
+<script>
+  // fit the phone into the browser window, and run a live clock in the status bar
+  function fitPhone() {
+    const s = Math.min(1, (innerHeight - 40) / 868, (innerWidth - 40) / 414);
+    document.getElementById('phone').style.transform = `scale(${s})`;
+  }
+  addEventListener('resize', fitPhone); fitPhone();
+  function tick() { const d = new Date(); document.getElementById('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  tick(); setInterval(tick, 10000);
+</script>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* ---------------- Config ---------------- */
+const ROWS = 10;                 // A (front) .. J (back)
+const BLOCKS = [4, 8, 4];        // seats per block, left / centre / right
+const SEAT_W = 1.0, AISLE = 1.2;
+const ROW_DEPTH = 1.45, ROW_RISE = 0.42, FIRST_ROW_Z = -2;
+const SCREEN = { w: 17, h: 7.2, y: 5.4, z: -13.6 };
+const HALL = { w: 24, front: -14, back: 13, h: 12 };
+const PRICE = r => r < 3 ? 16 : r < 7 ? 19 : 28;   // Standard / Standard / Premium Recliner (RM)
+const BOOKING_FEE = 1.00;
+const ROW_LETTER = r => String.fromCharCode(65 + r);
+
+const COLORS = {
+  free: 0x7a1622, hover: 0xb22a3a, taken: 0x4a4a52, selected: 0xff8c1a,
+};
+
+/* ---------------- Device capability → quality tier ----------------
+   'high' = desktop with decent GPU, 'low' = phones / integrated graphics / old PCs.
+   Override with ?q=high or ?q=low, or ?q=2d to force the plain seat map. */
+const params = new URLSearchParams(location.search);
+function detectTier() {
+  const forced = params.get('q'); if (forced) return forced;
+  let gl; try { gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl'); } catch (e) {}
+  if (!gl) return '2d';
+  let gpu = '';
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '';
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  const weakCpu = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  const weakGpu = /intel|mali|adreno|powervr|apple gpu|swiftshader|llvmpipe|microsoft basic/i.test(gpu);
+  return (mobile || weakCpu || weakGpu) ? 'low' : 'high';
+}
+const TIER = params.get('q') || (detectTier() === '2d' ? '2d' : 'low');   // phone preview always uses the mobile tier
+let dirty = true;               // set whenever something visible changes (render-on-demand)
+const Q = TIER === 'high'
+  ? { pr: Math.min(devicePixelRatio, 1.5), aa: true,  seg: 3, spots: true,  screenFps: 24, lambert: false }
+  : { pr: Math.min(devicePixelRatio, 2),   aa: true,  seg: 1, spots: false, screenFps: 12, lambert: true };
+document.getElementById('qbadge').textContent = TIER.toUpperCase() + ' QUALITY';
+
+/* ---------------- 2D fallback: booking must work even without WebGL ---------------- */
+if (TIER === '2d') {
+  show2DMap();
+  await new Promise(() => {});          // stop here; 3D code below never runs
+}
+function show2DMap() {
+  const map = document.getElementById('map2d'); map.style.display = 'block';
+  document.getElementById('hint').textContent = 'Ketik kerusi untuk pilih';
+  let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  let html = '<div class="scr"></div>';
+  const rows = [];
+  for (let r = 0; r < ROWS; r++) {
+    let line = `<div class="row"><b>${ROW_LETTER(r)}</b>`, n = 0;
+    BLOCKS.forEach((cnt, bi) => {
+      for (let i = 0; i < cnt; i++) { n++; const taken = rnd() < 0.28;
+        line += `<button class="s ${taken ? 'taken' : ''}" data-r="${r}" data-n="${n}" ${taken ? 'disabled' : ''}>${n}</button>`; }
+      if (bi < BLOCKS.length - 1) line += '<span class="gap"></span>';
+    });
+    rows.push(line + `<b>${ROW_LETTER(r)}</b></div>`);
+  }
+  map.innerHTML = html + rows.join('');
+  let sel = null;
+  map.onclick = e => {
+    const b = e.target.closest('button.s'); if (!b || b.disabled) return;
+    if (sel) sel.classList.remove('sel'); sel = b; b.classList.add('sel');
+    const r = +b.dataset.r, n = +b.dataset.n;
+    window.__sel2d = { row: r, num: n, price: PRICE(r), label: ROW_LETTER(r) + n };
+    document.getElementById('seatName').textContent = `Row ${ROW_LETTER(r)} · Seat ${n}`;
+    document.getElementById('seatPrice').textContent = `${r >= 7 ? 'Premium Recliner' : 'Standard'} · RM ${PRICE(r).toFixed(2)} + RM ${BOOKING_FEE.toFixed(2)} caj tempahan`;
+    document.getElementById('panel').classList.add('open');
+  };
+  document.getElementById('btnPlay').style.display = 'none';
+  document.getElementById('btnBack').onclick = () => { if (sel) sel.classList.remove('sel'); sel = null; document.getElementById('panel').classList.remove('open'); };
+  document.getElementById('btnBook').onclick = () => {
+    const s = window.__sel2d; if (!s) return;
+    const id = 'BC-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+    document.getElementById('tRow').textContent = ROW_LETTER(s.row); document.getElementById('tSeat').textContent = s.num;
+    document.getElementById('tPrice').textContent = 'RM ' + (s.price + BOOKING_FEE).toFixed(2);
+    document.getElementById('tId').textContent = '#' + id; drawQR(id + s.label);
+    document.getElementById('modal').classList.add('open');
+  };
+  document.getElementById('btnDone').onclick = () => {
+    document.getElementById('modal').classList.remove('open');
+    if (sel) { sel.classList.remove('sel'); sel.classList.add('taken'); sel.disabled = true; sel = null; }
+    document.getElementById('panel').classList.remove('open');
+  };
+}
+
+/* ---------------- Renderer / scene ---------------- */
+const host = document.getElementById('app');
+const VW = () => host.clientWidth, VH = () => host.clientHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: Q.aa, powerPreference: TIER === 'high' ? 'high-performance' : 'low-power' });
+renderer.setPixelRatio(Q.pr);
+renderer.setSize(VW(), VH());
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.getElementById('app').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x09090b);
+scene.fog = new THREE.Fog(0x09090b, 35, 80);
+
+const camera = new THREE.PerspectiveCamera(66, VW() / VH(), 0.05, 200);
+
+/* ---------------- Lights ---------------- */
+const AMB = Q.spots ? 0.5 : 1.0, HEM = Q.spots ? 0.35 : 0.9;
+const ambient = new THREE.AmbientLight(0xffe6d0, AMB);
+const hemi = new THREE.HemisphereLight(0xfff0e0, 0x200808, HEM);
+scene.add(ambient, hemi);
+
+const screenLight = new THREE.PointLight(0xffffff, 40, 40, 1.6);
+screenLight.position.set(0, SCREEN.y, SCREEN.z + 3);
+scene.add(screenLight);
+
+/* ---------------- Materials ---------------- */
+// Lambert is much cheaper per pixel than Standard (PBR); used on low-end devices
+const M = o => Q.lambert ? new THREE.MeshLambertMaterial({ color: o.color }) : new THREE.MeshStandardMaterial(o);
+const wallMat   = M({ color: 0x2a2523, roughness: 0.92 });
+const panelMat  = M({ color: 0x332c29, roughness: 0.85 });
+const floorMat  = M({ color: 0x1b1517, roughness: 1 });
+const stepMat   = M({ color: 0x241c1d, roughness: 0.95 });
+const ledMat    = new THREE.MeshBasicMaterial({ color: 0xffb36b });
+const armMat    = M({ color: 0x3d0b12, roughness: 0.45, metalness: 0.05 });
+const blackMat  = M({ color: 0x050505, roughness: 1 });
+const sconceMat = M({ color: 0x1a1a1a, roughness: 0.4, metalness: 0.6 });
+
+/* ---------------- Hall shell ---------------- */
+const hallDepth = HALL.back - HALL.front;
+const hallMidZ = (HALL.back + HALL.front) / 2;
+
+function box(w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); scene.add(m); return m;
+}
+// Walls & ceiling are one-sided planes facing inward, so the overview camera can see in from outside (dollhouse view)
+function plane(w, h, mat, x, y, z, rx, ry) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, 0); scene.add(m); return m;
+}
+box(HALL.w, 0.1, hallDepth, floorMat, 0, -0.05, hallMidZ);                                         // floor
+plane(HALL.w, hallDepth, wallMat, 0, HALL.h, hallMidZ, Math.PI / 2, 0);                             // ceiling
+plane(hallDepth, HALL.h, wallMat, -HALL.w / 2, HALL.h / 2, hallMidZ, 0,  Math.PI / 2);              // left wall
+plane(hallDepth, HALL.h, wallMat,  HALL.w / 2, HALL.h / 2, hallMidZ, 0, -Math.PI / 2);              // right wall
+plane(HALL.w, HALL.h, blackMat, 0, HALL.h / 2, HALL.front, 0, 0);                                   // front wall
+plane(HALL.w, HALL.h, wallMat, 0, HALL.h / 2, HALL.back, 0, Math.PI);                               // back wall
+
+// acoustic wall panels
+for (let z = HALL.front + 1.5; z < HALL.back - 0.5; z += 2.5) {
+  for (const s of [-1, 1]) plane(2.3, HALL.h - 1.5, panelMat, s * (HALL.w / 2 - 0.08), HALL.h / 2, z, 0, -s * Math.PI / 2);
+}
+
+/* ---------------- Tiered rows + aisle LEDs ---------------- */
+const seatXs = [];
+{
+  const total = BLOCKS.reduce((a, b) => a + b, 0) * SEAT_W + (BLOCKS.length - 1) * AISLE;
+  let x = -total / 2 + SEAT_W / 2;
+  BLOCKS.forEach((n, bi) => {
+    for (let i = 0; i < n; i++) { seatXs.push(x); x += SEAT_W; }
+    if (bi < BLOCKS.length - 1) x += AISLE - 0;
+  });
+}
+const aisleXs = (() => {
+  const xs = [];
+  let idx = 0;
+  BLOCKS.forEach((n, bi) => { idx += n; if (bi < BLOCKS.length - 1) xs.push((seatXs[idx - 1] + seatXs[idx]) / 2); });
+  xs.push(HALL.w / 2 - 1.4, -HALL.w / 2 + 1.4);
+  return xs;
+})();
+
+const rowZ = r => FIRST_ROW_Z + r * ROW_DEPTH;
+const rowY = r => r * ROW_RISE;
+
+for (let r = 1; r < ROWS; r++) {
+  const h = rowY(r);
+  const z = rowZ(r);
+  box(HALL.w - 0.4, h, ROW_DEPTH, stepMat, 0, h / 2, z);
+  for (const ax of aisleXs) box(0.9, 0.03, 0.04, ledMat, ax, h - 0.05, z - ROW_DEPTH / 2 - 0.01);
+}
+// rear platform up to back wall
+{
+  const h = rowY(ROWS - 1), zStart = rowZ(ROWS - 1) + ROW_DEPTH / 2, d = HALL.back - zStart;
+  box(HALL.w - 0.4, h, d, stepMat, 0, h / 2, zStart + d / 2);
+}
+
+/* ---------------- Wall sconces (real spots + fake light pools) ---------------- */
+function makeGlowTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 512;
+  const g = c.getContext('2d');
+  for (const dir of [-1, 1]) {
+    g.save();
+    g.translate(64, 256);
+    g.beginPath(); g.moveTo(-6, 0); g.lineTo(-60, dir * 256); g.lineTo(60, dir * 256); g.lineTo(6, 0); g.closePath(); g.clip();
+    const grd = g.createRadialGradient(0, 0, 0, 0, 0, 240);
+    grd.addColorStop(0, 'rgba(255,214,170,1)'); grd.addColorStop(0.35, 'rgba(255,190,140,.45)'); grd.addColorStop(1, 'rgba(255,170,120,0)');
+    g.fillStyle = grd; g.fillRect(-64, -256, 128, 512);
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const glowTex = makeGlowTexture();
+const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 });
+
+const spots = [];
+const glows = [];
+for (const s of [-1, 1]) {
+  for (let z = HALL.front + 2.75; z < HALL.back; z += 5) {
+    const x = s * (HALL.w / 2 - 0.25);
+    const y = 7;
+    const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.45, 16), sconceMat);
+    sc.position.set(x - s * 0.08, y, z); scene.add(sc);
+
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 6.4), glowMat);
+    glow.position.set(x - s * 0.03, y, z); glow.rotation.y = -s * Math.PI / 2; scene.add(glow);
+    glows.push(glow);
+
+  }
+}
+
+// soft overhead house lights over the seating
+if (Q.spots) for (const z of [1, 8]) for (const x of [-5, 5]) {
+  const d = new THREE.SpotLight(0xffd2a8, 95, 22, Math.PI / 3.5, 0.9, 1.4);
+  d.position.set(x, HALL.h - 0.3, z); d.target.position.set(x, 0, z);
+  scene.add(d, d.target); spots.push(d);
+}
+
+/* ---------------- Screen with animated "film" ---------------- */
+const scr = document.createElement('canvas'); scr.width = 768; scr.height = Math.round(1024 * SCREEN.h / SCREEN.w);
+const sg = scr.getContext('2d');
+const screenTex = new THREE.CanvasTexture(scr); screenTex.colorSpace = THREE.SRGBColorSpace;
+const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+screenMesh.position.set(0, SCREEN.y, SCREEN.z);
+scene.add(screenMesh);
+box(SCREEN.w + 0.6, SCREEN.h + 0.6, 0.1, blackMat, 0, SCREEN.y, SCREEN.z - 0.08);
+
+function ridge(x, seed, amp, freq) {
+  return Math.sin(x * freq + seed) * amp + Math.sin(x * freq * 2.3 + seed * 1.7) * amp * 0.45 + Math.sin(x * freq * 5.1 + seed * 0.3) * amp * 0.15;
+}
+const avgColor = new THREE.Color(1, 1, 1);
+
+function drawScreen(t, playing) {
+  sg.setTransform(scr.width / 1024, 0, 0, scr.width / 1024, 0, 0);
+  const W = 1024, H = scr.height * 1024 / scr.width;
+  if (!playing) {
+    const g = sg.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#d9d2cb'); g.addColorStop(1, '#efebe6');
+    sg.fillStyle = g; sg.fillRect(0, 0, W, H);
+    sg.fillStyle = 'rgba(0,0,0,.06)';
+    for (let i = 0; i < 5; i++) { sg.beginPath(); sg.ellipse(W * (i + .5) / 5, 0, W / 10, 26, 0, 0, Math.PI); sg.fill(); }
+    sg.fillStyle = 'rgba(0,0,0,.18)'; sg.font = '600 22px system-ui'; sg.textAlign = 'center';
+    sg.fillText('BINTANG CINEMAS · HALL 3', W / 2, H / 2 + 8);
+    avgColor.setRGB(0.95, 0.92, 0.88);
+    return;
+  }
+  // procedural "movie": title card, then a drive through mountains at sunset
+  const T = t % 24;
+  if (T < 3) {
+    sg.fillStyle = '#000'; sg.fillRect(0, 0, W, H);
+    const a = Math.min(1, T, 3 - T);
+    sg.fillStyle = `rgba(255,236,210,${a})`; sg.font = '700 64px Georgia, serif'; sg.textAlign = 'center';
+    sg.fillText('HIKAYAT SENJA', W / 2, H / 2 + 20);
+    sg.font = '400 16px system-ui'; sg.fillText('SEBUAH FILEM MALAYSIA', W / 2, H / 2 - 50);
+    avgColor.setRGB(0.05, 0.05, 0.05);
+    return;
+  }
+  const k = (T - 3) / 21;                         // 0..1 through the scene, sky goes from day to dusk
+  const sky = sg.createLinearGradient(0, 0, 0, H);
+  const top = new THREE.Color().lerpColors(new THREE.Color(0x4b86c9), new THREE.Color(0x1a1340), k);
+  const hor = new THREE.Color().lerpColors(new THREE.Color(0xf4d7a8), new THREE.Color(0xff6a3d), k);
+  sky.addColorStop(0, '#' + top.getHexString()); sky.addColorStop(0.75, '#' + hor.getHexString());
+  sg.fillStyle = sky; sg.fillRect(0, 0, W, H);
+  // sun
+  const sunY = H * (0.25 + k * 0.45);
+  sg.fillStyle = `rgba(255,${220 - k * 80},${150 - k * 90},.95)`;
+  sg.beginPath(); sg.arc(W * 0.68, sunY, 40, 0, Math.PI * 2); sg.fill();
+  // mountain layers (parallax)
+  const layers = [
+    { base: 0.55, amp: 45, f: 0.006, sp: 20,  c: [90, 100, 130] },
+    { base: 0.66, amp: 35, f: 0.01,  sp: 55,  c: [55, 60, 85] },
+    { base: 0.78, amp: 22, f: 0.018, sp: 140, c: [28, 30, 42] },
+  ];
+  layers.forEach((L, i) => {
+    const dark = 1 - k * 0.55;
+    sg.fillStyle = `rgb(${L.c[0] * dark | 0},${L.c[1] * dark | 0},${L.c[2] * dark | 0})`;
+    sg.beginPath(); sg.moveTo(0, H);
+    for (let x = 0; x <= W; x += 8) sg.lineTo(x, H * L.base - ridge(x + t * L.sp, i * 10, L.amp, L.f));
+    sg.lineTo(W, H); sg.fill();
+  });
+  // road
+  sg.fillStyle = '#121216'; sg.fillRect(0, H * 0.86, W, H * 0.14);
+  sg.fillStyle = '#e8d9a0';
+  for (let x = -((t * 400) % 120); x < W; x += 120) sg.fillRect(x, H * 0.925, 60, 4);
+  // letterbox
+  sg.fillStyle = '#000'; sg.fillRect(0, 0, W, 34); sg.fillRect(0, H - 34, W, 34);
+  avgColor.copy(hor).lerp(top, 0.4);
+}
+
+/* ---------------- Seats ---------------- */
+const geo = {
+  base:   new RoundedBoxGeometry(0.84, 0.42, 0.9, Q.seg, 0.08),
+  cush:   new RoundedBoxGeometry(0.66, 0.16, 0.72, Q.seg, 0.06),
+  back:   new RoundedBoxGeometry(0.74, 0.85, 0.26, Q.seg, 0.1),
+  head:   new RoundedBoxGeometry(0.58, 0.26, 0.2, Q.seg, 0.08),
+  arm:    new RoundedBoxGeometry(0.14, 0.52, 0.98, Q.seg, 0.06),
+};
+const seats = [];
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// Instanced rendering: one draw call per seat part instead of one per mesh
+const N_SEATS = ROWS * seatXs.length;
+const seatMat = M({ color: 0xffffff, roughness: 0.42, metalness: 0.05 });
+const PARTS = [
+  [geo.base, 0, 0.21, 0.02, 0],
+  [geo.cush, 0, 0.47, -0.04, 0],
+  [geo.back, 0, 0.86, 0.36, 0.14],
+  [geo.head, 0, 1.33, 0.44, 0.14],
+];
+const partMeshes = PARTS.map(([g]) => { const m = new THREE.InstancedMesh(g, seatMat, N_SEATS); scene.add(m); return m; });
+const armMesh = new THREE.InstancedMesh(geo.arm, armMat, N_SEATS * 2); scene.add(armMesh);
+const hitMeshes = partMeshes;
+
+const _c = new THREE.Color();
+const dummy = new THREE.Object3D(), seatM = new THREE.Matrix4(), partM = new THREE.Matrix4();
+for (let r = 0; r < ROWS; r++) {
+  seatXs.forEach((x, i) => {
+    const id = seats.length;
+    const pos = new THREE.Vector3(x, rowY(r), rowZ(r));
+    seatM.makeTranslation(pos.x, pos.y, pos.z);
+    PARTS.forEach(([, px, py, pz, rx], k) => {
+      dummy.position.set(px, py, pz); dummy.rotation.set(rx, 0, 0); dummy.updateMatrix();
+      partM.multiplyMatrices(seatM, dummy.matrix); partMeshes[k].setMatrixAt(id, partM);
+    });
+    [-1, 1].forEach((sd, j) => {
+      dummy.position.set(sd * 0.47, 0.32, 0.02); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      partM.multiplyMatrices(seatM, dummy.matrix); armMesh.setMatrixAt(id * 2 + j, partM);
+    });
+    const seat = { id, row: r, num: i + 1, label: `${ROW_LETTER(r)}${i + 1}`, price: PRICE(r),
+      state: rand() < 0.28 ? 'taken' : 'free', group: { position: pos } };
+    seats.push(seat);
+    paintSeat(seat);
+  });
+}
+partMeshes.forEach(m => { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); });
+armMesh.instanceMatrix.needsUpdate = true;
+
+function paintSeat(seat, hover = false) {
+  dirty = true;
+  const c = seat.state === 'taken' ? COLORS.taken : seat.state === 'selected' ? COLORS.selected : hover ? COLORS.hover : COLORS.free;
+  _c.setHex(c);
+  for (const m of partMeshes) { m.setColorAt(seat.id, _c); m.instanceColor.needsUpdate = true; }
+}
+
+/* ---------------- Camera control ---------------- */
+const ORBIT_TARGET = new THREE.Vector3(0, 1.5, -0.5);
+const orbit = { r: 31, theta: 0, phi: 0.92 };      // phi from vertical
+const SCREEN_CENTER = new THREE.Vector3(0, SCREEN.y - 0.4, SCREEN.z);
+
+function orbitPos() {
+  return new THREE.Vector3(
+    ORBIT_TARGET.x + orbit.r * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+    ORBIT_TARGET.y + orbit.r * Math.cos(orbit.phi),
+    ORBIT_TARGET.z + orbit.r * Math.sin(orbit.phi) * Math.cos(orbit.theta),
+  );
+}
+
+const state = {
+  mode: 'intro',      // intro | overview | flying | seat
+  anim: null,
+  selected: null,
+  hovered: null,
+  playing: false,
+  dim: 0, dimTarget: 0,
+  look: { yaw: 0, pitch: 0 },
+  lookTarget: new THREE.Vector3(),
+};
+
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+function flyTo(toPos, toLook, dur, arc, onDone) {
+  const fromPos = camera.position.clone();
+  const fromLook = state.lookTarget.clone();
+  const ctrl = fromPos.clone().lerp(toPos, 0.5); ctrl.y += arc;
+  state.anim = { fromPos, toPos, fromLook, toLook, ctrl, t0: performance.now(), dur, onDone };
+}
+
+function stepAnim(now) {
+  const a = state.anim; if (!a) return;
+  const t = Math.min(1, (now - a.t0) / a.dur), e = ease(t);
+  // quadratic bezier for a nice arcing camera path
+  const p = new THREE.Vector3()
+    .addScaledVector(a.fromPos, (1 - e) * (1 - e))
+    .addScaledVector(a.ctrl, 2 * (1 - e) * e)
+    .addScaledVector(a.toPos, e * e);
+  camera.position.copy(p);
+  state.lookTarget.lerpVectors(a.fromLook, a.toLook, e);
+  camera.lookAt(state.lookTarget);
+  if (t >= 1) { state.anim = null; a.onDone && a.onDone(); }
+}
+
+function seatEye(seat) {
+  return new THREE.Vector3(seat.group.position.x, seat.group.position.y + 1.22, seat.group.position.z + 0.12);
+}
+
+/* ---------------- UI ---------------- */
+const $ = id => document.getElementById(id);
+const tooltip = $('tooltip'), panel = $('panel'), hint = $('hint');
+
+function selectSeat(seat) {
+  if (state.selected && state.selected !== seat) { state.selected.state = 'free'; paintSeat(state.selected); }
+  state.selected = seat; seat.state = 'selected'; paintSeat(seat);
+  tooltip.style.opacity = 0; hint.style.opacity = 0;
+  $('seatName').textContent = `Row ${ROW_LETTER(seat.row)} · Seat ${seat.num}`;
+  $('seatPrice').textContent = `${seat.row >= 7 ? 'Premium Recliner' : 'Standard'} · RM ${seat.price.toFixed(2)} + RM ${BOOKING_FEE.toFixed(2)} caj tempahan`;
+  state.mode = 'flying';
+  state.look.yaw = state.look.pitch = 0;
+  flyTo(seatEye(seat), SCREEN_CENTER.clone(), 2200, 3, () => {
+    state.mode = 'seat';
+    panel.classList.add('open');
+    setPlaying(true);
+  });
+}
+
+function backToHall() {
+  panel.classList.remove('open');
+  setPlaying(false);
+  if (state.selected && state.selected.state === 'selected') { state.selected.state = 'free'; paintSeat(state.selected); }
+  state.selected = null;
+  state.mode = 'flying';
+  flyTo(orbitPos(), ORBIT_TARGET.clone(), 1800, 4, () => { state.mode = 'overview'; hint.style.opacity = .6; });
+}
+
+function setPlaying(on) {
+  state.playing = on; state.dimTarget = on ? 1 : 0; playStart = performance.now();
+  $('btnPlay').textContent = on ? '❚❚' : '▶';
+}
+
+function drawQR(text) {
+  const c = document.getElementById('qr'), g = c.getContext('2d'), N = 25, s = c.width / (N + 2);
+  let h = 0; for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#111';
+  const finder = (x, y) => (x < 7 && y < 7) || (x >= N - 7 && y < 7) || (x < 7 && y >= N - 7);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (finder(x, y)) continue;
+    if (rnd() < 0.5) g.fillRect((x + 1) * s, (y + 1) * s, s, s);
+  }
+  for (const [fx, fy] of [[0, 0], [N - 7, 0], [0, N - 7]]) {
+    g.fillRect((fx + 1) * s, (fy + 1) * s, 7 * s, 7 * s);
+    g.fillStyle = '#fff'; g.fillRect((fx + 2) * s, (fy + 2) * s, 5 * s, 5 * s);
+    g.fillStyle = '#111'; g.fillRect((fx + 3) * s, (fy + 3) * s, 3 * s, 3 * s);
+  }
+}
+
+$('btnBack').onclick = backToHall;
+$('btnPlay').onclick = () => setPlaying(!state.playing);
+$('btnBook').onclick = () => {
+  const s = state.selected; if (!s) return;
+  const id = 'BC-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+  $('tRow').textContent = ROW_LETTER(s.row); $('tSeat').textContent = s.num; $('tPrice').textContent = 'RM ' + (s.price + BOOKING_FEE).toFixed(2);
+  $('tId').textContent = '#' + id; drawQR(id + s.label);
+  $('modal').classList.add('open');
+};
+$('btnDone').onclick = () => {
+  $('modal').classList.remove('open');
+  if (state.selected) { state.selected.state = 'taken'; paintSeat(state.selected); state.selected = null; }
+  backToHall();
+};
+
+/* ---------------- Pointer input ---------------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let down = null, dragging = false;
+
+function pick(e) {
+  const rc = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(hitMeshes, false)[0];
+  return hit && hit.instanceId !== undefined ? seats[hit.instanceId] : null;
+}
+
+let prevPt = null;
+const touches = new Map(); let pinchDist = 0;
+renderer.domElement.addEventListener('pointerdown', e => { touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinchDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); } });
+addEventListener('pointerup', e => touches.delete(e.pointerId));
+addEventListener('pointercancel', e => touches.delete(e.pointerId));
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!touches.has(e.pointerId)) return; touches.set(e.pointerId, e);
+  if (touches.size === 2 && state.mode === 'overview') {
+    const [a, b] = [...touches.values()]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    orbit.r = THREE.MathUtils.clamp(orbit.r - (d - pinchDist) * 0.05, 18, 44); pinchDist = d; dragging = true; dirty = true;
+  }
+});
+renderer.domElement.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; prevPt = { x: e.clientX, y: e.clientY }; dragging = false; });
+addEventListener('pointerup', e => {
+  if (down && !dragging && state.mode === 'overview') {
+    const s = pick(e);
+    if (s && s.state !== 'taken') selectSeat(s);
+  }
+  down = null; dragging = false;
+});
+let lastMove = null, moveQueued = false;
+addEventListener('pointermove', e => {
+  if (touches.size > 1) return;
+  if (down) { const mx = e.clientX - prevPt.x, my = e.clientY - prevPt.y; prevPt = { x: e.clientX, y: e.clientY }; handleMove(e, mx, my); }
+  else { lastMove = e; if (!moveQueued) { moveQueued = true; requestAnimationFrame(() => { moveQueued = false; handleMove(lastMove, 0, 0); }); } }
+});
+function handleMove(e, mx, my) {
+  if (down) {
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (Math.hypot(dx, dy) > 4) dragging = true;
+    if (dragging) {
+      if (state.mode === 'overview') {
+        orbit.theta = THREE.MathUtils.clamp(orbit.theta - mx * 0.005, -1.1, 1.1);
+        orbit.phi = THREE.MathUtils.clamp(orbit.phi - my * 0.004, 0.15, 1.35);
+      } else if (state.mode === 'seat') {
+        state.look.yaw = THREE.MathUtils.clamp(state.look.yaw - mx * 0.003, -1.2, 1.2);
+        state.look.pitch = THREE.MathUtils.clamp(state.look.pitch - my * 0.003, -0.5, 0.5);
+      }
+    }
+  }
+  if (e.pointerType === 'touch' && !down) return;     // no hover on touch screens
+  if (state.mode === 'overview' && !dragging) {
+    const s = pick(e);
+    if (s !== state.hovered) {
+      if (state.hovered) paintSeat(state.hovered);
+      state.hovered = s;
+      if (s && s.state === 'free') paintSeat(s, true);
+    }
+    renderer.domElement.style.cursor = s && s.state !== 'taken' ? 'pointer' : 'default';
+    if (s) {
+      tooltip.innerHTML = s.state === 'taken'
+        ? `Row ${ROW_LETTER(s.row)} · Seat ${s.num} — <span style="opacity:.6">taken</span>`
+        : `<b>Row ${ROW_LETTER(s.row)} · Seat ${s.num}</b> · RM ${s.price}`;
+      const rc = renderer.domElement.getBoundingClientRect(), sc = rc.width / VW();
+      tooltip.style.left = Math.min(VW() - 150, (e.clientX - rc.left) / sc + 12) + 'px'; tooltip.style.top = (e.clientY - rc.top) / sc + 12 + 'px'; tooltip.style.opacity = 1;
+    } else tooltip.style.opacity = 0;
+  } else if (state.mode !== 'overview') {
+    renderer.domElement.style.cursor = state.mode === 'seat' ? 'grab' : 'default';
+  }
+}
+renderer.domElement.addEventListener('wheel', e => {
+  if (state.mode !== 'overview') return;
+  orbit.r = THREE.MathUtils.clamp(orbit.r + e.deltaY * 0.01, 18, 44); dirty = true;
+}, { passive: true });
+
+addEventListener('resize', () => {
+  camera.aspect = VW() / VH(); camera.updateProjectionMatrix();
+  renderer.setSize(VW(), VH()); dirty = true;
+});
+document.addEventListener('visibilitychange', () => { dirty = true; });
+
+/* ---------------- Intro: top-down shot sweeping into the hall view ---------------- */
+camera.position.set(0, 36, 3.5);
+state.lookTarget.set(0, 0, 3);
+camera.lookAt(state.lookTarget);
+setTimeout(() => flyTo(orbitPos(), ORBIT_TARGET.clone(), 3000, 0, () => state.mode = 'overview'), 600);
+
+/* ---------------- Main loop ---------------- */
+let playStart = performance.now(), last = performance.now(), screenTick = 0, lastDrawnPlaying = null;
+const spotBase = spots.map(s => s.intensity);
+
+// If frames are still slow, step the resolution down (never below 0.6x)
+let slowFrames = 0;
+function adaptQuality(cpuMs, dt) {
+  if (dt > 1 / 35) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
+  if (slowFrames > 45) {
+    slowFrames = 0;
+    const pr = renderer.getPixelRatio();
+    if (pr > 0.6) { renderer.setPixelRatio(Math.max(0.6, pr - 0.2)); renderer.setSize(VW(), VH()); dirty = true;
+      document.getElementById('qbadge').textContent = TIER.toUpperCase() + ' QUALITY · ' + renderer.getPixelRatio().toFixed(1) + 'x'; }
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let moving = !!state.anim;
+  stepAnim(now);
+
+  if (!state.anim) {
+    if (state.mode === 'overview') {
+      const tgt = orbitPos();
+      if (camera.position.distanceToSquared(tgt) > 1e-6) moving = true;
+      camera.position.lerp(tgt, 0.12);
+      state.lookTarget.copy(ORBIT_TARGET);
+      camera.lookAt(state.lookTarget);
+    } else if (state.mode === 'seat' && state.selected) {
+      const eye = seatEye(state.selected);
+      const base = SCREEN_CENTER.clone().sub(eye).normalize();
+      const yaw = Math.atan2(base.x, -base.z) + state.look.yaw;
+      const pitch = Math.asin(base.y) + state.look.pitch;
+      const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      camera.position.copy(eye);
+      const lt = eye.clone().add(dir.multiplyScalar(10));
+      if (state.lookTarget.distanceToSquared(lt) > 1e-6) moving = true;
+      state.lookTarget.lerp(lt, 0.15);
+      camera.lookAt(state.lookTarget);
+    }
+  }
+
+  // dim house lights while the preview plays (only when changing)
+  const prevDim = state.dim;
+  state.dim += (state.dimTarget - state.dim) * Math.min(1, dt * 1.5);
+  if (Math.abs(state.dim - prevDim) > 1e-4) {
+  moving = true;
+  const k = 1 - state.dim * 0.88;
+  spots.forEach((s, i) => s.intensity = spotBase[i] * k);
+  glowMat.opacity = 0.9 * (1 - state.dim * 0.8);
+  ambient.intensity = AMB * (1 - state.dim * 0.85);
+  hemi.intensity = HEM * (1 - state.dim * 0.85);
+  ledMat.color.setHex(0xffb36b).multiplyScalar(1 - state.dim * 0.5);
+  }
+
+  // redraw the screen ~30 fps
+  screenTick += dt;
+  if ((state.playing && screenTick > 1 / Q.screenFps) || state.playing !== lastDrawnPlaying) {
+    moving = true;
+    screenTick = 0; lastDrawnPlaying = state.playing;
+    drawScreen((now - playStart) / 1000, state.playing);
+    screenTex.needsUpdate = true;
+    screenLight.color.copy(avgColor);
+    screenLight.intensity = state.playing ? 55 : 25;
+  }
+
+  // Render on demand: when nothing changes, the GPU does no work at all
+  if (moving || dirty) {
+    const t0 = performance.now();
+    renderer.render(scene, camera);
+    dirty = false;
+    adaptQuality(performance.now() - t0, dt);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
